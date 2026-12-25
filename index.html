@@ -83,7 +83,7 @@ const ico=d=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke
 const INC=['Nómina principal','Nómina pareja','Paga extra','Devolución','Regalo','Venta','Otros ingresos'];
 const CL={ef:'Esencial fijo',ev:'Esencial variable',ex:'Extra',an:'Anual o irregular',in:'Ahorro, inversión y amortización'};
 const DEMO=()=>({v:1,
- cuentas:[{id:'c1',n:'Cuenta operativa/recibos',tipo:'op',saldo:3500,res:0,fe:0,tin:0},{id:'c5',n:'Reserva recibo hipoteca',tipo:'op',saldo:2050,res:2050,fe:0,tin:0},{id:'c2',n:'Cuenta remunerada Trade Republic',tipo:'rem',saldo:8000,res:0,fe:7500,tin:3},{id:'c3',n:'Efectivo',tipo:'ef',saldo:0,res:0,fe:0,tin:0},{id:'c4',n:'ETF global acumulativo',tipo:'inv',saldo:102.8,res:0,fe:0,tin:0,aport:100},{id:'c6',n:'Acción Netflix',tipo:'inv',saldo:60,res:0,fe:0,tin:0,aport:60}],
+ cuentas:[{id:'c1',n:'Cuenta operativa',tipo:'op',saldo:3500,res:0,fe:0,tin:0,todoRes:0},{id:'c5',n:'Cuenta hipoteca',tipo:'op',saldo:2050,res:0,fe:0,tin:0,todoRes:1},{id:'c2',n:'Cuenta remunerada',tipo:'rem',saldo:8000,res:0,fe:7500,tin:3,todoRes:0},{id:'c4',n:'ETF global acumulativo',tipo:'inv',saldo:102.8,res:0,fe:0,tin:0,aport:100},{id:'c6',n:'Acción Netflix',tipo:'inv',saldo:60,res:0,fe:0,tin:0,aport:60}],
  cats:[['Vivienda e hipoteca','ef'],['Alimentación','ev'],['Suministros','ef'],['Transporte','ev'],['Seguros','an'],['Salud','ev'],['Hijos','ev'],['Ropa','ex'],['Hogar y mantenimiento','an'],['Tecnología','ex'],['Ocio, restaurantes y viajes','ex'],['Suscripciones','ex'],['Regalos','an'],['Impuestos y tasas','an'],['Otros','ex']].map(([n,clase],i)=>({id:'k'+i,n,clase,pres:0})),
  movs:[],
  huchas:['Libros y vuelta al cole','Ropa familiar','Navidad y regalos','Seguros anuales','Mantenimiento del coche','Reparaciones del hogar','Vacaciones','Impuestos y tasas'].map((n,i)=>({id:'h'+i,n,obj:0,fecha:'',saldo:0})),
@@ -99,6 +99,7 @@ const CFGD={ventana:3,gastoPrev:1100};
  S.huchas.forEach(h=>{if(h.bloq==null)h.bloq=1;if(h.cuenta==null)h.cuenta=''});
  S.deudas.forEach((d,i)=>{if(d.prioridad==null)d.prioridad=i+1;if(d.cuenta==null)d.cuenta=''});S.escenarios=S.escenarios||[];S.recur=S.recur||[];S.movs.forEach(m=>{if(!m.st)m.st=m.rid?(m.f.slice(0,7)>=td().slice(0,7)?'p':'i'):'c'});})();
 const isI=m=>INC.includes(m.cat);
+const isT=m=>!!m.tr||m.cat==='Traspaso';
 const st=m=>m.st||'c';
 const clase=m=>(S.cats.find(c=>c.n===m.cat)||{}).clase||'ex';
 const sum=(a,f)=>a.reduce((t,x)=>t+(f?f(x):x),0);
@@ -107,14 +108,16 @@ const accN=id=>(S.cuentas.find(c=>c.id===id)||{}).n||'';
 const recH=h=>{if(!h.fecha)return 0;const mo=Math.max(1,Math.ceil((new Date(h.fecha)-new Date())/2629800000));return Math.max(0,(h.obj-h.saldo)/mo)};
 const dsort=()=>S.deudas.slice().sort((a,b)=>(a.prioridad||99)-(b.prioridad||99));
 function calc(){
- const mv=S.movs.filter(m=>st(m)!=='p'),pm=S.movs.filter(m=>st(m)==='p'&&m.f.startsWith(mes)),c=S.cfg,inM=mv.filter(m=>m.f.startsWith(mes)),gm=inM.filter(m=>!isI(m)&&clase(m)!=='in');
- const ing=sum(inM.filter(isI),m=>m.imp),gas=sum(gm,m=>m.imp);
- const by={ef:0,ev:0,ex:0,an:0,in:0};inM.filter(m=>!isI(m)).forEach(m=>by[clase(m)]+=m.imp);
- const sal=a=>a.saldo+sum(S.movs.filter(m=>m.cuenta===a.id&&st(m)==='c'),m=>isI(m)?m.imp:-m.imp);
+ const mv=S.movs.filter(m=>st(m)!=='p'),pm=S.movs.filter(m=>st(m)==='p'&&m.f.startsWith(mes)),c=S.cfg,inM=mv.filter(m=>m.f.startsWith(mes)),gm=inM.filter(m=>!isT(m)&&!isI(m)&&clase(m)!=='in');
+ const ing=sum(inM.filter(m=>!isT(m)&&isI(m)),m=>m.imp),gas=sum(gm,m=>m.imp);
+ const by={ef:0,ev:0,ex:0,an:0,in:0};inM.filter(m=>!isT(m)&&!isI(m)).forEach(m=>by[clase(m)]+=m.imp);
+ const sal=a=>a.saldo+sum(S.movs.filter(m=>st(m)==='c'),m=>isT(m)?((m.cuenta2===a.id?m.imp:0)-(m.cuenta===a.id?m.imp:0)):(m.cuenta===a.id?(isI(m)?m.imp:-m.imp):0));
+ const resOf=a=>a.tipo==='inv'?0:(a.todoRes?Math.max(0,sal(a)):(a.res||0));
  const liq=sum(S.cuentas.filter(a=>a.tipo!=='inv'),sal),inv=sum(S.cuentas.filter(a=>a.tipo==='inv'),sal);
- const aport=sum(S.cuentas.filter(a=>a.tipo==='inv'),a=>a.aport||0),res=sum(S.cuentas,a=>a.res),fe=sum(S.cuentas,a=>a.fe),hb=sum(S.huchas.filter(h=>h.bloq!==0),h=>h.saldo);
- const over2=S.cuentas.filter(a=>a.tipo!=='inv'&&a.res+a.fe+sum(S.huchas.filter(h=>h.cuenta===a.id&&h.bloq!==0),h=>h.saldo)>sal(a)+0.005);
- const ea=n=>{const ms=Array.from({length:n},(_,k)=>addM(mes+'-01',-k).slice(0,7)),g=mv.filter(m=>!isI(m)&&clase(m)!=='in'&&ms.includes(m.f.slice(0,7))),nm=new Set(g.map(m=>m.f.slice(0,7))).size,e=g.filter(m=>/^e/.test(clase(m)));return nm&&e.length?sum(e,m=>m.imp)/nm:null};
+ const aport=sum(S.cuentas.filter(a=>a.tipo==='inv'),a=>a.aport||0),res=sum(S.cuentas,resOf),fe=sum(S.cuentas,a=>a.fe),hb=sum(S.huchas.filter(h=>h.bloq!==0),h=>h.saldo);
+ const negAcc=S.cuentas.filter(a=>a.tipo!=='inv'&&sal(a)<-0.005);
+ const over2=S.cuentas.filter(a=>a.tipo!=='inv'&&sal(a)>=-0.005&&resOf(a)+a.fe+sum(S.huchas.filter(h=>h.cuenta===a.id&&h.bloq!==0),h=>h.saldo)>sal(a)+0.005);
+ const ea=n=>{const ms=Array.from({length:n},(_,k)=>addM(mes+'-01',-k).slice(0,7)),g=mv.filter(m=>!isT(m)&&!isI(m)&&clase(m)!=='in'&&ms.includes(m.f.slice(0,7))),nm=new Set(g.map(m=>m.f.slice(0,7))).size,e=g.filter(m=>/^e/.test(clase(m)));return nm&&e.length?sum(e,m=>m.imp)/nm:null};
  const e3=ea(3),e6=ea(6),e12=ea(12),bs=ea(+c.ventana||3),esencial=bs!=null?bs:c.esEst;
  const cuotasMes=sum(S.deudas,d=>d.cuota/d.per),huMes=sum(S.huchas.filter(h=>h.bloq!==0),recH);
  const prev=c.ingresoPrev-c.gastoPrev-cuotasMes-c.etf-huMes;
@@ -124,13 +127,13 @@ function calc(){
   if(c.etf>0&&!inM.some(m=>m.cat==='Inversión'))pend.push('aportación al ETF ('+F(c.etf)+')');
   if(!ing)pend.push('ingresos del mes');
  }
- const spent=n=>sum(inM.filter(m=>m.cat===n),m=>m.imp);
- const cur=mes>=td().slice(0,7),pI=sum(pm.filter(isI),m=>m.imp),pG=sum(pm.filter(m=>!isI(m)),m=>m.imp);
+ const spent=n=>sum(inM.filter(m=>!isT(m)&&m.cat===n),m=>m.imp);
+ const cur=mes>=td().slice(0,7),pI=sum(pm.filter(m=>!isT(m)&&isI(m)),m=>m.imp),pG=sum(pm.filter(m=>!isT(m)&&!isI(m)),m=>m.imp);
  const recP=cur?sum(S.deudas.filter(d=>d.prox&&d.prox.startsWith(mes)&&!inM.some(m=>m.deuda===d.id)&&!pm.some(m=>m.deuda===d.id)),d=>d.cuota):0;
  const etfP=cur&&c.etf>0&&!inM.some(m=>m.cat==='Inversión')&&!pm.some(m=>m.cat==='Inversión')?c.etf:0;
- const ingE=cur&&!inM.some(isI)&&!pm.some(isI)?c.ingresoPrev:0;
+ const ingE=cur&&!inM.some(m=>!isT(m)&&isI(m))&&!pm.some(m=>!isT(m)&&isI(m))?c.ingresoPrev:0;
  const prevIng=pI+ingE,prevGas=pG+recP+etfP,saldoPrev=cur?liq+prevIng-prevGas:null;
- return{cur,pI,pG,recP,etfP,ingE,prevIng,prevGas,saldoPrev,ing,gas,by,sal,liq,inv,aport,res,fe,hb,disp:liq-res-fe-hb,over2,e3,e6,e12,esencial,real:bs!=null,cuotasMes,huMes,prev,pend,spent,over:S.cats.filter(k=>k.pres>0&&spent(k.n)>k.pres).map(k=>k.n)};
+ return{cur,pI,pG,recP,etfP,ingE,prevIng,prevGas,saldoPrev,ing,gas,by,sal,resOf,liq,inv,aport,res,fe,hb,disp:liq-res-fe-hb,negAcc,over2,e3,e6,e12,esencial,real:bs!=null,cuotasMes,huMes,prev,pend,spent,over:S.cats.filter(k=>k.pres>0&&spent(k.n)>k.pres).map(k=>k.n)};
 }
 const plan=d=>run(d.capital,d.cuota,rate(d));
 const fin=(d,n)=>n===0?'Liquidada':isFinite(n)?fd(addM(d.prox||td(),(n-1)*d.per)):'—';
@@ -150,7 +153,8 @@ const int12=d=>{let b=d.capital,r=rate(d),I=0;for(let i=0;i<Math.ceil(12/d.per)&
 function vPanel(){
  const K=calc(),c=S.cfg,al=[],ds=dsort(),debt=sum(S.deudas,d=>d.capital),pat=K.liq+K.inv-debt,real=K.ing-K.gas,prov=K.pend.length>0;
  if(K.fe<c.fondoMin)al.push(['bad','Fondo de emergencia por debajo del mínimo: '+F(K.fe)+' de '+F(c.fondoMin)]);
- K.over2.forEach(a=>al.push(['bad','En "'+a.n+'" hay más dinero reservado que saldo. Revisa reservas, fondo y huchas']));
+ K.negAcc.forEach(a=>al.push(['bad','La cuenta «'+a.n+'» está en negativo ('+F(K.sal(a))+'). Actualiza su saldo o registra un traspaso']));
+ K.over2.forEach(a=>al.push(['bad','En «'+a.n+'» hay más dinero reservado que saldo. Revisa reservas, fondo y huchas']));
  S.deudas.forEach(d=>{const dd=(new Date(d.prox)-new Date())/864e5,ac=S.cuentas.find(a=>a.id===d.cuenta),cov=ac?K.sal(ac):K.res,no=cov<d.cuota;if(d.prox&&dd<=30&&dd>=-5)al.push([no?'bad':'warn','Recibo de '+d.n+': '+F(d.cuota)+' el '+fd(d.prox)+(no?'. '+(ac?'El saldo de «'+ac.n+'»':'Lo reservado')+' ('+F(cov)+') no lo cubre':'')])});
  S.huchas.forEach(h=>{if(h.fecha&&h.obj>h.saldo&&(new Date(h.fecha)-new Date())/864e5<=60)al.push(['warn','Hucha "'+h.n+'": faltan '+F(h.obj-h.saldo)+' para el '+fd(h.fecha)])});
  K.over.forEach(n=>al.push(['warn','Presupuesto excedido en '+n]));
@@ -169,13 +173,13 @@ function vPanel(){
  <h2>Deudas</h2><div class="card p">${ds.map(d=>{const p=plan(d);return`<div style="padding:8px 0;border-bottom:1px solid var(--bg)"><div class="row"><b>${E(d.n)} <span class="sub">(prioridad ${d.prioridad||'-'})</span></b><b>${F(d.capital)}</b></div><div class="sub">${d.tin}% variable. Cuota ${F(d.cuota)} cada ${d.per} mes${d.per>1?'es':''}. Próximo recibo ${fd(d.prox)}.<br>Intereses próximos 12 meses ≈ ${F(int12(d))}. Cancelación estimada ${fin(d,p.n)}.</div></div>`}).join('')}${rw('<b>Total deuda pendiente</b>',F(debt))}<div class="sub">Meses hasta liberarte de las deudas (plan actual): <b>${mx==null?'—':'≈ '+Math.round(mx)}</b></div></div>
  <h2>Gasto del mes por tipo</h2><div class="g3" style="grid-template-columns:repeat(2,1fr)">${Object.keys(CL).map(k=>`<div>${CL[k]}<b>${F(K.by[k])}</b></div>`).join('')}</div>
  <h2>Presupuesto del mes</h2>${S.cats.filter(k=>k.pres>0).map(k=>{const s=K.spent(k.n);return`<div style="margin-bottom:10px"><div class="row"><span>${E(k.n)}</span><span class="sub">${F(s)} de ${F(k.pres)}</span></div>${prog(s,k.pres,s>k.pres?'var(--bad)':s>k.pres*.85?'var(--gold)':'var(--ok)')}</div>`}).join('')||'<p class="sub">Aún no hay presupuestos. Ponlos en Más, Categorías.</p>'}
- <div class="chips"><button class="chip" data-a="newinc">+ Ingreso</button><button class="chip" data-a="newetf">Registrar ETF</button><button class="chip" data-a="tab" data-v="huchas">Mover a hucha</button><button class="chip" data-a="tab" data-v="deudas">Amortizar</button></div>
+ <div class="chips"><button class="chip" data-a="newinc">+ Ingreso</button><button class="chip" data-a="newtr">⇄ Traspaso</button><button class="chip" data-a="gocuentas">Actualizar saldos</button><button class="chip" data-a="newetf">Registrar ETF</button><button class="chip" data-a="tab" data-v="huchas">Mover a hucha</button><button class="chip" data-a="tab" data-v="deudas">Amortizar</button></div>
  <p class="sub">Los cálculos son orientativos. Contrasta cualquier amortización con tu banco.</p>`;
 }
 function vMovs(){
- const q=Q.toLowerCase(),L=S.movs.filter(m=>m.f.startsWith(mes)&&(!q||(m.n+' '+m.cat).toLowerCase().includes(q))).sort((a,b)=>b.f.localeCompare(a.f));
+ const q=Q.toLowerCase(),L=S.movs.filter(m=>m.f.startsWith(mes)&&(!q||(m.n+' '+m.cat+' '+accN(m.cuenta)+' '+accN(m.cuenta2)).toLowerCase().includes(q))).sort((a,b)=>b.f.localeCompare(a.f));
  const bd=m=>({c:['Confirmado','c'],p:['Previsto','p'],i:['En saldo','r']}[st(m)]);
- return mnav()+`<input class="fld" id="q" placeholder="Buscar" value="${E(Q)}" aria-label="Buscar"><h2>${L.length} movimientos</h2>`+(L.length?`<div class="card">${L.map(m=>{const b=bd(m);return`<div style="padding:8px 0;border-bottom:1px solid var(--bg)"><button class="it" data-a="ed" data-c="movs" data-v="${m.id}" style="border:0;padding:0"><span><b>${E(m.n||m.cat)}</b> ${tg(b[0],b[1])}<br><span class="sub">${fd(m.f)}, ${E(m.cat)}, ${E(accN(m.cuenta))}</span></span><b style="color:${isI(m)?'var(--ok)':'inherit'};opacity:${st(m)==='p'?.6:1}">${isI(m)?'+':'−'}${F(m.imp)}</b></button>${st(m)==='p'?`<button class="btn sm" data-a="conf" data-v="${m.id}">Confirmar como ${isI(m)?'cobrado':'pagado'}</button>`:''}</div>`}).join('')}</div><div class="sub">«En saldo» = ya incluido en el saldo de la cuenta, no se vuelve a sumar. «Previsto» no cambia ningún saldo hasta que lo confirmes.</div>`:'<p class="sub">Sin movimientos este mes. Toca + para añadir el primero.</p>');
+ return mnav()+`<input class="fld" id="q" placeholder="Buscar" value="${E(Q)}" aria-label="Buscar"><div class="row" style="margin-top:8px"><h2 style="margin:0">${L.length} movimientos</h2><button class="btn off sm" style="margin:0" data-a="newtr">⇄ Traspaso</button></div>`+(L.length?`<div class="card" style="margin-top:8px">${L.map(m=>{const b=bd(m),tr=isT(m);return`<div style="padding:8px 0;border-bottom:1px solid var(--bg)"><button class="it" data-a="ed" data-c="${tr?'trasp':'movs'}" data-v="${m.id}" style="border:0;padding:0"><span><b>${E(m.n||(tr?'Traspaso':m.cat))}</b> ${tr?tg('Traspaso','g'):''}${tg(b[0],b[1])}<br><span class="sub">${fd(m.f)}, ${tr?E(accN(m.cuenta))+' → '+E(accN(m.cuenta2)):E(m.cat)+', '+E(accN(m.cuenta))}</span></span><b style="color:${tr?'var(--acc)':isI(m)?'var(--ok)':'inherit'};opacity:${st(m)==='p'?.6:1}">${tr?'⇄ ':(isI(m)?'+':'−')}${F(m.imp)}</b></button>${st(m)==='p'?`<button class="btn sm" data-a="conf" data-v="${m.id}">Confirmar ${tr?'traspaso':'como '+(isI(m)?'cobrado':'pagado')}</button>`:''}</div>`}).join('')}</div><div class="sub">«En saldo» = ya incluido en el saldo de la cuenta, no se vuelve a sumar. «Previsto» no cambia ningún saldo hasta que lo confirmes. Los traspasos no cuentan como ingreso ni gasto.</div>`:'<p class="sub">Sin movimientos este mes. Toca + para añadir el primero.</p>');
 }
 function vHuchas(){
  return`<h1>Huchas</h1><p class="sub">Dinero apartado para gastos no mensuales. No cuenta como disponible.</p><div class="card">${S.huchas.map(h=>{const mo=Math.max(1,Math.ceil((new Date(h.fecha)-new Date())/2629800000)),rec=h.fecha?Math.max(0,(h.obj-h.saldo)/mo):0;return`<button class="it" data-a="ed" data-c="huchas" data-v="${h.id}" style="display:block"><div class="row"><b>${E(h.n)}</b><span>${F(h.saldo)}${h.obj?' de '+F(h.obj):''}</span></div>${prog(h.saldo,h.obj)}<div class="sub" style="margin-top:4px">${h.fecha?'Para el '+fd(h.fecha)+'. Apartar '+F(rec)+'/mes':'Sin fecha objetivo'}</div></button>`}).join('')}</div><button class="btn" data-a="new" data-v="huchas">Nueva hucha</button>`;
@@ -201,7 +205,7 @@ function vDeudas(){
 const lgd=a=>`<div class="lg">${a.map(([c,n])=>`<span><i style="background:${c}"></i>${E(n)}</span>`).join('')}</div>`;
 function chIG(){
  const ms=Array.from({length:6},(_,k)=>addM(mes+'-01',k-5).slice(0,7));
- const D=ms.map(m=>{const l=S.movs.filter(x=>x.f.startsWith(m)&&st(x)!=='p');return{m,i:sum(l.filter(isI),x=>x.imp),g:sum(l.filter(x=>!isI(x)&&clase(x)!=='in'),x=>x.imp)}});
+ const D=ms.map(m=>{const l=S.movs.filter(x=>x.f.startsWith(m)&&st(x)!=='p'&&!isT(x));return{m,i:sum(l.filter(isI),x=>x.imp),g:sum(l.filter(x=>!isI(x)&&clase(x)!=='in'),x=>x.imp)}});
  const mx=Math.max(1,...D.flatMap(d=>[d.i,d.g])),H=130,bw=16;
  return`<svg viewBox="0 0 320 ${H+22}" width="100%" role="img" aria-label="Ingresos y gastos de los últimos 6 meses">${D.map((d,k)=>{const x=10+k*51,hi=d.i/mx*H,hg=d.g/mx*H;return`<rect x="${x}" y="${H-hi}" width="${bw}" height="${hi}" rx="3" fill="var(--ok)"/><rect x="${x+bw+2}" y="${H-hg}" width="${bw}" height="${hg}" rx="3" fill="var(--gold)"/><text x="${x+bw}" y="${H+15}" text-anchor="middle" font-size="10" fill="var(--mut)">${d.m.slice(5)}/${d.m.slice(2,4)}</text>`}).join('')}</svg>${lgd([['var(--ok)','Ingresos'],['var(--gold)','Gastos']])}<div class="sub">Gastos sin ahorro, inversión ni amortizaciones.</div>`;
 }
@@ -234,9 +238,9 @@ function genRec(){
 }
 function vMas(){
  if(sub==='informes')return vInf();if(sub==='recur')return vRecur();
- if(sub==='cuentas'){const K=calc();return back()+`<h1>Cuentas</h1><div class="card">${S.cuentas.map(c=>`<button class="it" data-a="ed" data-c="cuentas" data-v="${c.id}" style="display:block"><div class="row"><b>${E(c.n)}</b><b>${F(K.sal(c))}</b></div><div class="sub">${c.res?'Reservado '+F(c.res)+'. ':''}${c.fe?'Fondo emergencia '+F(c.fe)+'. ':''}${c.tipo==='inv'&&c.aport?'Aportado '+F(c.aport)+', '+(K.sal(c)>=c.aport?'+':'−')+F(Math.abs(K.sal(c)-c.aport))+' ('+((K.sal(c)/c.aport-1)*100).toFixed(1).replace('.',',')+' %). ':''}${c.tin?'Intereses ≈ '+F(K.sal(c)*c.tin/100*.81)+'/año netos (19 % de retención estimada)':''}</div></button>`).join('')}</div><button class="btn" data-a="new" data-v="cuentas">Nueva cuenta</button>${'<h2>Conciliación de saldos</h2><div class="card p">'+S.cuentas.map(c=>{const ms=S.movs.filter(m=>m.cuenta===c.id&&st(m)==='c'),i=sum(ms.filter(isI),m=>m.imp),g=sum(ms.filter(m=>!isI(m)),m=>m.imp);return'<div class="sub" style="margin:4px 0">'+E(c.n)+': '+F(c.saldo)+' + '+F(i)+' − '+F(g)+' = <b>'+F(c.saldo+i-g)+'</b></div>'}).join('')+'<div class="sub">Saldo inicial + cobrado − pagado, solo con movimientos confirmados. Los previstos y los marcados «en saldo» no cuentan.</div><button class="btn sm" data-a="recalc">Recalcular saldos</button> <button class="btn off sm" data-a="rebase">'+(confirmFlag==='rebase'?'Pulsa otra vez para confirmar':'Tomar saldos actuales como inicio')+'</button><p class="sub" id="msg2" role="status"></p></div>'}`}
+ if(sub==='cuentas'){const K=calc();return back()+`<h1>Cuentas y saldos</h1><p class="sub">Pulsa «Actualizar saldo» para poner directamente lo que ves hoy en tu banco o bróker, o pulsa el nombre para editar sus detalles.</p><div class="card">${S.cuentas.map(c=>{const s=K.sal(c);return`<div style="padding:8px 0;border-bottom:1px solid var(--bg)"><button class="it" data-a="ed" data-c="cuentas" data-v="${c.id}" style="display:block;padding:0"><div class="row"><b>${E(c.n)}</b><b style="color:${s<0?'var(--bad)':'inherit'}">${F(s)}</b></div><div class="sub">${c.todoRes?'Todo reservado para recibos. ':(c.res?'Reservado '+F(c.res)+'. ':'')}${c.fe?'Fondo emergencia '+F(c.fe)+'. ':''}${c.tipo==='inv'&&c.aport?'Aportado '+F(c.aport)+', '+(s>=c.aport?'+':'−')+F(Math.abs(s-c.aport))+' ('+((s/c.aport-1)*100).toFixed(1).replace('.',',')+' %). ':''}${c.tin?'Intereses ≈ '+F(s*c.tin/100*.81)+'/año netos (19 % de retención estimada)':''}</div></button><button class="btn off sm" data-a="setbal" data-v="${c.id}">Actualizar saldo</button></div>`}).join('')}</div><div class="row"><button class="btn off sm" style="flex:1" data-a="newtr">⇄ Traspaso entre cuentas</button><button class="btn sm" style="flex:1" data-a="new" data-v="cuentas">Nueva cuenta</button></div>${'<h2>Conciliación de saldos</h2><div class="card p">'+S.cuentas.map(c=>{const ms=S.movs.filter(m=>st(m)==='c'),i=sum(ms,m=>isT(m)?(m.cuenta2===c.id?m.imp:0):(m.cuenta===c.id&&isI(m)?m.imp:0)),g=sum(ms,m=>isT(m)?(m.cuenta===c.id?m.imp:0):(m.cuenta===c.id&&!isI(m)?m.imp:0));return'<div class="sub" style="margin:4px 0">'+E(c.n)+': '+F(c.saldo)+' + '+F(i)+' − '+F(g)+' = <b>'+F(c.saldo+i-g)+'</b></div>'}).join('')+'<div class="sub">Saldo inicial + entradas − salidas, solo con movimientos confirmados (incluye traspasos). Los previstos y los marcados «en saldo» no cuentan.</div><button class="btn sm" data-a="recalc">Recalcular saldos</button> <button class="btn off sm" data-a="rebase">'+(confirmFlag==='rebase'?'Pulsa otra vez para confirmar':'Tomar saldos actuales como inicio')+'</button><p class="sub" id="msg2" role="status"></p></div>'}`}
  if(sub==='cats')return back()+`<h1>Categorías y presupuestos</h1><div class="card">${S.cats.map(k=>`<button class="it" data-a="ed" data-c="cats" data-v="${k.id}"><span><b>${E(k.n)}</b><br><span class="sub">${CL[k.clase]}</span></span><span>${k.pres?F(k.pres)+'/mes':'sin presupuesto'}</span></button>`).join('')}</div><button class="btn" data-a="new" data-v="cats">Nueva categoría</button>`;
- if(sub==='datos'){const csv='fecha;importe;categoria;cuenta;nota\n'+S.movs.map(m=>[m.f,(isI(m)?'':'-')+String(m.imp).replace('.',','),m.cat,accN(m.cuenta),(m.n||'').replace(/[;\n]/g,' ')].join(';')).join('\n');return back()+`<h1>Datos</h1><p class="sub">Copia de seguridad completa en JSON. Guárdala en un lugar seguro.</p><textarea class="fld" id="tj" readonly aria-label="JSON">${E(JSON.stringify(S))}</textarea><div class="row"><button class="btn sm" data-a="copy" data-v="tj">Copiar</button><button class="btn off sm" data-a="dl" data-v="tj">Descargar</button></div>
+ if(sub==='datos'){const csv='fecha;importe;categoria;cuenta;nota\n'+S.movs.map(m=>[m.f,(isT(m)||isI(m)?'':'-')+String(m.imp).replace('.',','),isT(m)?'Traspaso':m.cat,isT(m)?accN(m.cuenta)+' -> '+accN(m.cuenta2):accN(m.cuenta),(m.n||'').replace(/[;\n]/g,' ')].join(';')).join('\n');return back()+`<h1>Datos</h1><p class="sub">Copia de seguridad completa en JSON. Guárdala en un lugar seguro.</p><textarea class="fld" id="tj" readonly aria-label="JSON">${E(JSON.stringify(S))}</textarea><div class="row"><button class="btn sm" data-a="copy" data-v="tj">Copiar</button><button class="btn off sm" data-a="dl" data-v="tj">Descargar</button></div>
  <label class="lb">Pegar una copia JSON para importar (sustituye todo)<textarea class="fld" id="ij"></textarea></label><button class="btn sm" data-a="impj">Importar JSON</button>
  <h2>Movimientos en CSV</h2><textarea class="fld" id="tc" readonly aria-label="CSV">${E(csv)}</textarea><div class="row"><button class="btn sm" data-a="copy" data-v="tc">Copiar</button><button class="btn off sm" data-a="dl" data-v="tc">Descargar</button></div>
  <label class="lb">Importar CSV: fecha;importe;categoría;nota (importe negativo = gasto)<textarea class="fld" id="ic"></textarea></label><button class="btn sm" data-a="impc">Importar CSV</button><p class="sub" id="msg" role="status"></p><button class="btn off" data-a="reset">${confirmFlag==='reset'?'Pulsa otra vez para borrar todo y cargar datos demo':'Reiniciar datos demo'}</button>`}
@@ -253,8 +257,9 @@ const accOpts=()=>S.cuentas.map(c=>[c.id,c.n]);
 const catOpts=()=>INC.map(c=>[c,'Ingreso: '+c]).concat(S.cats.map(c=>[c.n,c.n]));
 const T=(k,l)=>({k,l,t:'text'}),N=(k,l)=>({k,l,t:'number'});
 const SCH={
- cuentas:{t:'Cuenta',f:()=>[T('n','Nombre'),{k:'tipo',l:'Tipo',t:'select',o:[['op','Operativa'],['rem','Remunerada'],['ef','Efectivo'],['inv','Inversión'],['otra','Otra']]},N('saldo','Saldo inicial o valor actual (€)'),N('res','Reservado para recibos próximos (€)'),N('fe','Parte del fondo de emergencia (€)'),N('tin','Interés anual (%)'),N('aport','Aportado hasta hoy (€, solo inversiones)')],nw:()=>({n:'',tipo:'op',saldo:0,res:0,fe:0,tin:0,aport:0})},
+ cuentas:{t:'Cuenta',f:()=>[T('n','Nombre'),{k:'tipo',l:'Tipo',t:'select',o:[['op','Operativa'],['rem','Remunerada'],['ef','Efectivo'],['inv','Inversión'],['otra','Otra']]},N('saldo','Saldo inicial (€, antes de movimientos)'),{k:'todoRes',l:'¿Cuenta solo para recibos? (ej. hipoteca)',t:'select',o:[[0,'No (usar importe reservado abajo)'],[1,'Sí, todo su saldo queda reservado']]},N('res','Reservado para recibos próximos (€, si arriba es No)'),N('fe','Parte del fondo de emergencia (€)'),N('tin','Interés anual (%)'),N('aport','Aportado hasta hoy (€, solo inversiones)')],nw:()=>({n:'',tipo:'op',saldo:0,todoRes:0,res:0,fe:0,tin:0,aport:0}),pre:v=>{v.todoRes=+v.todoRes;if(v.todoRes)v.res=0}},
  movs:{t:'Movimiento',f:()=>[{k:'f',l:'Fecha',t:'date'},N('imp','Importe (€)'),{k:'cuenta',l:'Cuenta',t:'select',o:accOpts()},{k:'cat',l:'Categoría',t:'select',o:catOpts()},T('n','Nota'),{k:'st',l:'Estado',t:'select',o:[['c','Confirmado (cobrado o pagado)'],['p','Previsto (aún no ocurrió)'],['i','Ya incluido en el saldo de la cuenta']]}],nw:()=>({f:td(),imp:'',cuenta:S.cuentas[0]&&S.cuentas[0].id,cat:'Alimentación',n:'',st:'c'})},
+ trasp:{t:'Traspaso entre cuentas',col:'movs',f:()=>[{k:'f',l:'Fecha',t:'date'},N('imp','Importe (€)'),{k:'cuenta',l:'Desde la cuenta',t:'select',o:accOpts()},{k:'cuenta2',l:'Hacia la cuenta',t:'select',o:accOpts()},T('n','Nota (opcional)'),{k:'st',l:'Estado',t:'select',o:[['c','Confirmado (ya realizado)'],['p','Previsto (aún no ocurrió)'],['i','Ya incluido en el saldo de las cuentas']]}],nw:()=>{const c1=S.cuentas[0]&&S.cuentas[0].id,c2=(S.cuentas.find(x=>x.id!==c1)||S.cuentas[0]||{}).id;return{f:td(),imp:'',cuenta:c1,cuenta2:c2,cat:'Traspaso',tr:1,n:'',st:'c'}},val:v=>v.cuenta===v.cuenta2?'Elige dos cuentas distintas.':!(v.imp>0)?'Introduce un importe mayor que 0.':null,pre:v=>{v.cat='Traspaso';v.tr=1}},
  cats:{t:'Categoría',f:()=>[T('n','Nombre'),{k:'clase',l:'Tipo de gasto',t:'select',o:Object.entries(CL)},N('pres','Presupuesto mensual (€, 0 = ninguno)')],nw:()=>({n:'',clase:'ev',pres:0}),pre:(v,it)=>{if(it.n&&v.n!==it.n)S.movs.forEach(m=>{if(m.cat===it.n)m.cat=v.n})}},
  huchas:{t:'Hucha',f:()=>[T('n','Nombre'),N('obj','Objetivo (€)'),{k:'fecha',l:'Fecha objetivo',t:'date'},N('saldo','Saldo actual (€)'),N('mov','Aportar o retirar ahora (€, negativo retira)'),{k:'cuenta',l:'Cuenta donde se guarda',t:'select',o:[['','Sin asignar']].concat(accOpts())},{k:'bloq',l:'¿Dinero bloqueado?',t:'select',o:[[1,'Sí, no cuenta como disponible'],[0,'No, sigue disponible']]}],nw:()=>({n:'',obj:0,fecha:'',saldo:0,mov:0,cuenta:'',bloq:1}),pre:v=>{v.saldo+=v.mov;delete v.mov;v.bloq=+v.bloq}},
  recur:{t:'Recurrente',f:()=>[T('n','Nombre'),N('imp','Importe (€)'),{k:'cuenta',l:'Cuenta',t:'select',o:accOpts()},{k:'cat',l:'Categoría',t:'select',o:catOpts()},N('dia','Día del mes (1 a 28)'),{k:'desde',l:'Empieza el',t:'date'},{k:'activo',l:'Estado',t:'select',o:[[1,'Activo'],[0,'Pausado']]}],nw:()=>({n:'',imp:'',cuenta:S.cuentas[0]&&S.cuentas[0].id,cat:'Alimentación',dia:1,desde:td(),activo:1,gen:[]}),pre:(v,it)=>{v.activo=+v.activo;v.dia=Math.min(28,Math.max(1,Math.round(v.dia)||1));if(!v.gen)v.gen=it.gen||[]}},
@@ -263,12 +268,19 @@ const SCH={
 let FORM=null;
 function form(title,fields,vals,onSave,onDel){
  FORM={fields,onSave,onDel};const o=$('#ov');o.className='ov';
- o.innerHTML=`<div class="sh" role="dialog" aria-label="${E(title)}"><div class="row"><h2 style="margin:0">${E(title)}</h2><button class="x" data-a="close" aria-label="Cerrar">×</button></div>${fields.map(f=>`<label class="lb">${f.l}${f.t==='select'?`<select class="fld" name="${f.k}">${f.o.map(([v,l])=>`<option value="${E(v)}"${String(v)===String(vals[f.k])?' selected':''}>${E(l)}</option>`).join('')}</select>`:`<input class="fld" name="${f.k}" type="${f.t}"${f.t==='number'?' step="any" inputmode="decimal"':''} value="${E(vals[f.k]==null?'':vals[f.k])}">`}</label>`).join('')}<button class="btn" data-a="save">Guardar</button>${onDel?'<button class="btn off" data-a="del">Eliminar</button>':''}</div>`;
+ o.innerHTML=`<div class="sh" role="dialog" aria-label="${E(title)}"><div class="row"><h2 style="margin:0">${E(title)}</h2><button class="x" data-a="close" aria-label="Cerrar">×</button></div>${fields.map(f=>`<label class="lb">${f.l}${f.t==='select'?`<select class="fld" name="${f.k}">${f.o.map(([v,l])=>`<option value="${E(v)}"${String(v)===String(vals[f.k])?' selected':''}>${E(l)}</option>`).join('')}</select>`:`<input class="fld" name="${f.k}" type="${f.t}"${f.t==='number'?' step="any" inputmode="decimal"':''} value="${E(vals[f.k]==null?'':vals[f.k])}">`}</label>`).join('')}<p class="sub" id="ferr" style="color:var(--bad)" role="alert"></p><button class="btn" data-a="save">Guardar</button>${onDel?'<button class="btn off" data-a="del">Eliminar</button>':''}</div>`;
 }
 const close=()=>{$('#ov').className='';$('#ov').innerHTML='';FORM=null};
 function edit(c,id,pre){
- S[c]=S[c]||[];const sc=SCH[c],it=id?S[c].find(x=>x.id===id):Object.assign(sc.nw(),pre||{});
- form(sc.t,sc.f(),it,v=>{if(sc.pre)sc.pre(v,it);if(id)Object.assign(it,v);else{v.id=uid();S[c].push(v)}close();save()},id?()=>{S[c]=S[c].filter(x=>x.id!==id);close();save()}:null);
+ const sc=SCH[c],col=sc.col||c;S[col]=S[col]||[];const it=id?S[col].find(x=>x.id===id):Object.assign(sc.nw(),pre||{});
+ form(sc.t,sc.f(),it,v=>{if(sc.val){const err=sc.val(v);if(err)return err}if(sc.pre)sc.pre(v,it);if(id)Object.assign(it,v);else{v.id=uid();S[col].push(v)}close();save()},id?()=>{S[col]=S[col].filter(x=>x.id!==id);close();save()}:null);
+}
+function setBal(id){
+ const c=S.cuentas.find(x=>x.id===id);if(!c)return;
+ const cur=Math.round(calc().sal(c)*100)/100,diff=cur-c.saldo;
+ const flds=[N('real','Saldo o valor real hoy (€)')];
+ if(c.tipo==='inv')flds.push(N('aport','Total aportado hasta hoy (€)'));
+ form('Actualizar '+c.n,flds,{real:cur,aport:c.aport||0},v=>{c.saldo=Math.round((v.real-diff)*100)/100;if(c.tipo==='inv')c.aport=v.aport;close();save()});
 }
 function ajustes(){form('Ajustes',[N('fondoMin','Fondo de emergencia mínimo (€)'),N('mesesFondo','Objetivo del fondo (meses de gasto esencial)'),{k:'ventana',l:'Media de gasto esencial a usar',t:'select',o:[[3,'Últimos 3 meses'],[6,'Últimos 6 meses'],[12,'Últimos 12 meses']]},N('esEst','Gasto esencial mensual estimado (€, si aún no hay datos)'),N('gastoPrev','Gastos habituales previstos al mes (€, sin cuotas de deudas)'),N('ingresoPrev','Ingresos mensuales previstos (€)'),N('etf','Aportación mensual al ETF (€)')],S.cfg,v=>{v.ventana=+v.ventana;Object.assign(S.cfg,v);close();save()})}
 
@@ -297,13 +309,16 @@ document.addEventListener('click',e=>{
  else if(a==='mes'){const[y,m]=mes.split('-').map(Number),d=new Date(y,m-1+(+v),1);mes=iso(d).slice(0,7);render()}
  else if(a==='new')edit(v);
  else if(a==='newinc')edit('movs',null,{cat:INC[0]});
+ else if(a==='newtr')edit('trasp');
+ else if(a==='gocuentas'){tab='mas';sub='cuentas';render();window.scrollTo(0,0)}
+ else if(a==='setbal')setBal(v);
  else if(a==='ed')edit(b.dataset.c,v);
  else if(a==='close')close();
- else if(a==='save'&&FORM){const o={};FORM.fields.forEach(f=>{const el=$('#ov [name='+f.k+']'),x=el.value;o[f.k]=f.t==='number'?(x===''&&f.nul?null:(parseFloat(x)||0)):x});FORM.onSave(o)}
+ else if(a==='save'&&FORM){const o={};FORM.fields.forEach(f=>{const el=$('#ov [name='+f.k+']'),x=el.value;o[f.k]=f.t==='number'?(x===''&&f.nul?null:(parseFloat(x)||0)):x});const err=FORM.onSave(o);if(err&&$('#ferr'))$('#ferr').textContent=err}
  else if(a==='del'&&FORM)FORM.onDel();
  else if(a==='tip'){TIPS[v]=!TIPS[v];render()}
  else if(a==='newetf')edit('movs',null,{cat:'Inversión',imp:S.cfg.etf,n:'Aportación ETF'});
- else if(a==='pay'){const d=S.deudas.find(x=>x.id===v);if(!d)return;if(confirmFlag!=='pay'+v){confirmFlag='pay'+v;render();return}const it=d.capital*rate(d),pr=Math.min(d.capital,Math.max(0,d.cuota-it));S.movs.push({id:uid(),f:td(),imp:d.cuota,cuenta:d.cuenta||S.cuentas[0].id,cat:'Vivienda e hipoteca',n:'Recibo '+d.n+' (capital '+F(pr)+', intereses '+F(it)+')',deuda:d.id,st:'c'});d.capital=Math.round((d.capital-pr)*100)/100;d.prox=addM(d.prox||td(),d.per);const ac=S.cuentas.find(x=>x.id===(d.cuenta||S.cuentas[0].id));if(ac)ac.res=Math.max(0,ac.res-d.cuota);confirmFlag='';save()}
+ else if(a==='pay'){const d=S.deudas.find(x=>x.id===v);if(!d)return;if(confirmFlag!=='pay'+v){confirmFlag='pay'+v;render();return}const it=d.capital*rate(d),pr=Math.min(d.capital,Math.max(0,d.cuota-it));S.movs.push({id:uid(),f:td(),imp:d.cuota,cuenta:d.cuenta||S.cuentas[0].id,cat:'Vivienda e hipoteca',n:'Recibo '+d.n+' (capital '+F(pr)+', intereses '+F(it)+')',deuda:d.id,st:'c'});d.capital=Math.round((d.capital-pr)*100)/100;d.prox=addM(d.prox||td(),d.per);const ac=S.cuentas.find(x=>x.id===(d.cuenta||S.cuentas[0].id));if(ac&&!ac.todoRes)ac.res=Math.max(0,ac.res-d.cuota);confirmFlag='';save()}
  else if(a==='print'){try{window.print()}catch(x){}}
  else if(a==='saveesc'&&SIMR){const s=SIMR;(S.escenarios=S.escenarios||[]).push({id:uid(),n:($('#sn')&&$('#sn').value.trim())||('Amortizar '+F(s.A)+' en '+s.d.n),deuda:s.d.id,A:s.A,modo:s.modo,alt:s.alt});SIMR=null;save()}
  else if(a==='delesc'){S.escenarios=(S.escenarios||[]).filter(x=>x.id!==v);save()}
